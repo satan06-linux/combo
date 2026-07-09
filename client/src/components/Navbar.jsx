@@ -13,6 +13,7 @@ export default function Navbar() {
   const [scrolled, setScrolled] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [unread, setUnread] = useState(0)
+  const [showLogoModal, setShowLogoModal] = useState(false)
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 20)
@@ -36,9 +37,10 @@ export default function Navbar() {
   const navLinks = [
     { href: '/#services', label: 'Services' },
     { href: '/#how-it-works', label: 'How It Works' },
-    { href: '/#technologies', label: 'Tech Stack' },
-    { href: '/#testimonials', label: 'Testimonials' },
-    { href: '/#contact', label: 'Contact' },
+    { href: '/#pricing', label: 'Pricing' },
+    { href: '/#portfolio', label: 'Work' },
+    { href: '/tools/idea-generator', label: 'Free Tools' },
+    { href: '/#inquiry', label: 'Enquire' },
   ]
 
   return (
@@ -49,14 +51,17 @@ export default function Navbar() {
         <div className="flex items-center justify-between h-16">
 
           {/* Logo */}
-          <Link to="/" className="flex items-center gap-2.5 group">
+          <div 
+            onClick={() => setShowLogoModal(true)} 
+            className="flex items-center gap-2.5 group cursor-pointer"
+          >
             <img 
               src={logo} 
-              alt="Nexafian Tech Logo" 
+              alt="NexaBuild Studio Logo" 
               className="h-10 w-auto transition-all duration-300 group-hover:scale-105 group-hover:drop-shadow-[0_0_15px_rgba(99,102,241,0.5)]"
             />
-            <span className="font-display font-bold text-lg gradient-text hidden sm:block">Nexafian Tech</span>
-          </Link>
+            <span className="font-display font-bold text-lg gradient-text hidden sm:block">NexaBuild Studio</span>
+          </div>
 
           {/* Desktop nav links */}
           <div className="hidden md:flex items-center gap-0.5">
@@ -106,7 +111,7 @@ export default function Navbar() {
                   Sign In
                 </Link>
                 <Link to="/register" className="btn-primary text-sm py-2 px-4">
-                  Get Started
+                  Start Project
                   <ChevronRight size={14} className="ml-1 relative z-10" />
                 </Link>
               </>
@@ -174,12 +179,57 @@ export default function Navbar() {
                     </Link>
                     <Link to="/register" onClick={() => setMobileOpen(false)}
                       className="block text-center btn-primary text-sm py-2.5">
-                      Get Started Free
+                      Start Project
                     </Link>
                   </>
                 )}
               </div>
             </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Logo Modal Pop-up */}
+      <AnimatePresence>
+        {showLogoModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setShowLogoModal(false)}
+            className="fixed inset-0 bg-black/80 backdrop-blur-lg z-[99999] flex items-center justify-center p-4 cursor-zoom-out"
+          >
+            <motion.div
+              initial={{ scale: 0.9, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.9, opacity: 0 }}
+              transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+              onClick={(e) => e.stopPropagation()}
+              className="relative max-w-lg w-full bg-dark-800/90 border border-white/10 p-8 rounded-3xl shadow-[0_20px_50px_rgba(0,0,0,0.6)] cursor-default overflow-hidden flex flex-col items-center"
+            >
+              <div className="absolute inset-0 bg-gradient-to-tr from-indigo-500/10 to-purple-500/10 pointer-events-none" />
+              
+              <button
+                onClick={() => setShowLogoModal(false)}
+                className="absolute top-4 right-4 p-2 text-slate-400 hover:text-white hover:bg-white/5 rounded-xl transition-all cursor-pointer"
+                aria-label="Close modal"
+              >
+                <X size={20} strokeWidth={2.5} />
+              </button>
+
+              <img
+                src={logo}
+                alt="NexaBuild Studio Logo Large"
+                className="w-72 h-72 md:w-80 md:h-80 object-contain drop-shadow-[0_0_35px_rgba(99,102,241,0.35)]"
+              />
+
+              <h3 className="mt-4 font-sans font-extrabold text-2xl tracking-tight gradient-text">
+                NexaBuild Studio
+              </h3>
+              <p className="text-xs text-slate-500 mt-1 uppercase tracking-widest font-mono">
+                Visual Identity
+              </p>
+            </motion.div>
           </motion.div>
         )}
       </AnimatePresence>

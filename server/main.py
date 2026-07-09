@@ -1,9 +1,9 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from slowapi import Limiter, _rate_limit_exceeded_handler
-from slowapi.util import get_remote_address
+from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
+from limiter import limiter
 import os
 from dotenv import load_dotenv
 from contextlib import asynccontextmanager
@@ -11,9 +11,6 @@ from database import init_db
 
 # Load environment variables
 load_dotenv()
-
-# Rate limiter setup - prevents API abuse
-limiter = Limiter(key_func=get_remote_address)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -66,7 +63,8 @@ os.makedirs(uploads_dir, exist_ok=True)
 app.mount("/uploads", StaticFiles(directory=uploads_dir), name="uploads")
 
 # Import all the route modules
-from routers import auth, projects, admin, users, notifications, chat
+from routers import auth, projects, admin, users, notifications, chat, ai_tools, payments
+from routers import verify
 
 # Register all routers with their prefixes
 app.include_router(auth.router,          prefix="/api/auth",          tags=["Authentication"])
@@ -75,6 +73,9 @@ app.include_router(admin.router,         prefix="/api/admin",         tags=["Adm
 app.include_router(users.router,         prefix="/api/users",         tags=["Users"])
 app.include_router(notifications.router, prefix="/api/notifications", tags=["Notifications"])
 app.include_router(chat.router,          prefix="/api/chat",          tags=["Chat"])
+app.include_router(ai_tools.router,      prefix="/api/ai",            tags=["AI Tools"])
+app.include_router(payments.router,      prefix="/api/payments",      tags=["Payments"])
+app.include_router(verify.router,        prefix="/api/verify",        tags=["Verification"])
 
 # Root endpoint - just returns basic info
 @app.get("/")

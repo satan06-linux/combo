@@ -1,15 +1,16 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import toast from 'react-hot-toast'
 import Sidebar from '../components/Sidebar'
 import { StatusBadge, formatDate, formatAmount } from '../components/StatusBadge'
+import ProjectVerifier from '../components/ProjectVerifier'
 import { useAuth } from '../context/AuthContext'
 import API from '../api/axios'
 import {
-  ArrowLeft, Send, Download, Clock, CheckCircle2, XCircle,
+  ArrowLeft, Download, Clock, CheckCircle2, XCircle,
   AlertTriangle, Copy, IndianRupee, Calendar, Tag, Layers,
-  FileText, MessageSquare, Info, Timer, Banknote,
+  FileText, MessageSquare, Info, Timer, Banknote, QrCode, Smartphone,
 } from 'lucide-react'
 
 // ── Countdown timer for advance payment deadline ──────────────────────────────
@@ -145,46 +146,17 @@ export default function ProjectDetailPage() {
   const { user } = useAuth()
   const navigate = useNavigate()
   const [project, setProject] = useState(null)
-  const [messages, setMessages] = useState([])
-  const [newMsg, setNewMsg] = useState('')
   const [loading, setLoading] = useState(true)
-  const [sending, setSending] = useState(false)
-  const chatRef = useRef()
 
   useEffect(() => {
-    // load project and chat messages in parallel
-    Promise.all([
-      API.get(`/api/projects/${id}`),
-      API.get(`/api/chat/${id}/messages`),
-    ]).then(([pRes, mRes]) => {
-      setProject(pRes.data)
-      setMessages(mRes.data)
-    }).catch(() => {
-      toast.error('Project not found')
-      navigate('/dashboard')
-    }).finally(() => setLoading(false))
+    API.get(`/api/projects/${id}`)
+      .then(r => setProject(r.data))
+      .catch(() => {
+        toast.error('Project not found')
+        navigate('/dashboard')
+      })
+      .finally(() => setLoading(false))
   }, [id])
-
-  // scroll chat to bottom whenever new messages arrive
-  useEffect(() => {
-    chatRef.current?.scrollTo({ top: chatRef.current.scrollHeight, behavior: 'smooth' })
-  }, [messages])
-
-  const sendMessage = async (e) => {
-    e.preventDefault()
-    if (!newMsg.trim()) return
-
-    setSending(true)
-    try {
-      const { data } = await API.post(`/api/chat/${id}/messages`, { message: newMsg })
-      setMessages(prev => [...prev, data])
-      setNewMsg('')
-    } catch {
-      toast.error('Failed to send message')
-    } finally {
-      setSending(false)
-    }
-  }
 
   if (loading) return (
     <div className="flex min-h-screen bg-dark-900">
@@ -343,59 +315,23 @@ export default function ProjectDetailPage() {
                 </div>
               )}
 
-              {/* ── Chat ── */}
-              <div className="glass rounded-2xl border border-white/5 flex flex-col" style={{ height: '420px' }}>
-                <div className="p-4 border-b border-white/5 flex items-center gap-2">
-                  <MessageSquare size={15} className="text-indigo-400" />
-                  <span className="font-semibold text-slate-200 text-sm">Project Chat</span>
-                  <span className="ml-auto text-xs text-slate-500">{messages.length} messages</span>
+              {/* ── Chat moved to Messages page ── */}
+              <div className="glass rounded-2xl p-5 border border-indigo-500/20 bg-indigo-500/5 flex items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <MessageSquare size={18} className="text-indigo-400 flex-shrink-0" />
+                  <div>
+                    <p className="text-sm font-semibold text-slate-200">Project Chat</p>
+                    <p className="text-xs text-slate-500 mt-0.5">Send and receive messages with the NexaBuild team</p>
+                  </div>
                 </div>
-
-                <div ref={chatRef} className="flex-1 overflow-y-auto p-4 space-y-3">
-                  {messages.length === 0 && (
-                    <div className="flex flex-col items-center justify-center h-full text-center">
-                      <MessageSquare size={28} className="text-slate-700 mb-3" />
-                      <p className="text-slate-500 text-sm">No messages yet.</p>
-                      <p className="text-slate-600 text-xs mt-1">Start the conversation with the team!</p>
-                    </div>
-                  )}
-                  {messages.map(m => (
-                    <div key={m.id} className={`flex ${m.sender_id === user.id ? 'justify-end' : 'justify-start'}`}>
-                      <div className={`max-w-xs lg:max-w-md rounded-2xl px-4 py-2.5 text-sm ${
-                        m.sender_id === user.id
-                          ? 'bg-indigo-600 text-white rounded-br-sm'
-                          : 'glass text-slate-200 rounded-bl-sm border border-white/5'
-                      }`}>
-                        {m.sender_id !== user.id && (
-                          <p className="text-xs text-indigo-400 font-semibold mb-1">
-                            {m.sender_name} · {m.sender_role}
-                          </p>
-                        )}
-                        <p className="leading-relaxed">{m.message}</p>
-                        <p className={`text-xs mt-1.5 ${m.sender_id === user.id ? 'text-indigo-200' : 'text-slate-500'}`}>
-                          {new Date(m.created_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
-                        </p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                <form onSubmit={sendMessage} className="p-3 border-t border-white/5 flex gap-2">
-                  <input
-                    value={newMsg}
-                    onChange={e => setNewMsg(e.target.value)}
-                    className="input-field flex-1 py-2 text-sm"
-                    placeholder="Type a message..."
-                  />
-                  <button
-                    type="submit"
-                    disabled={sending || !newMsg.trim()}
-                    className="btn-primary px-4 py-2 text-sm gap-1.5 disabled:opacity-40"
-                  >
-                    <Send size={13} className="relative z-10" />
-                    <span className="relative z-10">Send</span>
-                  </button>
-                </form>
+                <a
+                  href="/messages"
+                  className="btn-primary text-xs px-4 py-2 gap-1.5 inline-flex items-center flex-shrink-0"
+                  style={{ textDecoration: 'none' }}
+                >
+                  <MessageSquare size={12} className="relative z-10" />
+                  <span className="relative z-10">Open Messages</span>
+                </a>
               </div>
             </div>
 

@@ -359,7 +359,7 @@ export default function RegisterPage() {
 
     const res = await register(form.name, form.email, form.password, fullPhone)
     if (res.success) {
-      toast.success('Account created! Welcome to Nexafian Tech 🎉')
+      toast.success('Account created! Welcome to NexaBuild Studio')
       navigate('/dashboard')
     } else {
       setErr(res.error)
@@ -374,8 +374,8 @@ export default function RegisterPage() {
       <motion.div initial={{ opacity:0, y:28 }} animate={{ opacity:1, y:0 }} transition={{ duration:0.45 }} style={S.wrap}>
         {/* Logo */}
         <Link to="/" style={S.logoRow}>
-          <img src={logo} alt="Nexafian Tech Logo" style={{ height:'44px', width:'auto', filter:'drop-shadow(0 8px 24px rgba(99,102,241,0.4))' }} />
-          <span style={S.logoText}>Nexafian Tech</span>
+          <img src={logo} alt="NexaBuild Studio Logo" style={{ height:'44px', width:'auto', filter:'drop-shadow(0 8px 24px rgba(99,102,241,0.4))' }} />
+          <span style={S.logoText}>NexaBuild Studio</span>
         </Link>
 
         {/* Heading */}

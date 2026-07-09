@@ -9,14 +9,77 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-# grab the database URL from env, default to local sqlite
-DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./nexafian.db")
+# ─── Database Configuration ────────────────────────────────────────────────────
+# Priority:
+#   1. DATABASE_URL env var (Supabase, Railway, any Postgres/MySQL URL)
+#   2. Individual DB_HOST/DB_PORT/DB_NAME/DB_USER/DB_PASSWORD (MySQL)
+#   3. SQLite fallback for local dev when nothing else connects
 
-# SQLite needs this flag to work with FastAPI's async stuff
-# for postgres/mysql you'd just remove connect_args entirely
-connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
+DB_HOST     = os.getenv("DB_HOST",     "localhost")
+DB_PORT     = os.getenv("DB_PORT",     "3306")
+DB_NAME     = os.getenv("DB_NAME",     "nexafian")
+DB_USER     = os.getenv("DB_USER",     "root")
+DB_PASSWORD = os.getenv("DB_PASSWORD", "")
 
-engine = create_engine(DATABASE_URL, connect_args=connect_args, echo=False)
+_explicit_url = os.getenv("DATABASE_URL", "")
+
+if _explicit_url:
+    # Use the explicit DATABASE_URL directly (Supabase, Railway, etc.)
+    DATABASE_URL = _explicit_url
+    # asyncpg URLs need to be converted to psycopg2 for SQLAlchemy sync
+    if DATABASE_URL.startswith("postgres://"):
+        DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
+else:
+    DATABASE_URL = (
+        f"mysql+pymysql://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_PORT}/{DB_NAME}?charset=utf8mb4"
+    )
+
+is_sqlite = False
+is_postgres = DATABASE_URL.startswith("postgresql")
+
+try:
+    if is_postgres:
+        # Supabase / PostgreSQL
+        engine = create_engine(
+            DATABASE_URL,
+            echo=False,
+            pool_pre_ping=True,
+            pool_recycle=1800,
+            pool_size=5,
+            max_overflow=10,
+        )
+        with engine.connect() as conn:
+            pass
+        print(f"[OK] Database engine configured: PostgreSQL/Supabase")
+    else:
+        # MySQL
+        test_engine = create_engine(DATABASE_URL, pool_pre_ping=True)
+        with test_engine.connect() as conn:
+            pass
+        test_engine.dispose()
+        engine = create_engine(
+            DATABASE_URL,
+            echo=False,
+            pool_pre_ping=True,
+            pool_recycle=3600,
+            pool_size=10,
+            max_overflow=20,
+        )
+        print(f"[OK] Database engine configured: MySQL ({DB_HOST}:{DB_PORT})")
+
+except Exception as e:
+    print(f"[Warning] Could not connect to configured database: {e}")
+    print("[Info] Falling back to SQLite local database for development...")
+    DATABASE_URL = "sqlite:///./nexafian.db"
+    engine = create_engine(
+        DATABASE_URL,
+        connect_args={"check_same_thread": False},
+        echo=False,
+    )
+    is_sqlite = True
+    is_postgres = False
+    print("[OK] Database engine configured: SQLite (local file)")
+
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
@@ -100,6 +163,13 @@ class Project(Base):
     updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
 
 
+class Setting(Base):
+    __tablename__ = "settings"
+
+    key = Column(String(100), primary_key=True)
+    value = Column(Text, nullable=False)
+
+
 class Notification(Base):
     __tablename__ = "notifications"
 
@@ -165,35 +235,70 @@ def _seed_admin(db: Session, name: str, email: str, password: str):
             phone=""
         ))
         db.commit()
-        print(f"✅ Admin created: {email}")
+        print(f"[OK] Admin account created: {email}")
     else:
-        print(f"ℹ️  Admin already exists: {email}")
+        print(f"[Info] Admin account already exists: {email}")
 
 
 def init_db():
     """
     Creates all tables and seeds default admin accounts.
+    Supports PostgreSQL (Supabase), MySQL, and SQLite.
     Called once on app startup.
     """
+    if not is_sqlite and not is_postgres:
+        # MySQL only: auto-create the database schema if it doesn't exist
+        try:
+            from sqlalchemy import text
+            base_url = DATABASE_URL.rsplit(f"/{DB_NAME}", 1)[0]
+            temp_engine = create_engine(
+                f"{base_url}/?charset=utf8mb4",
+                echo=False,
+                pool_pre_ping=True,
+            )
+            with temp_engine.connect() as conn:
+                conn.execute(text(
+                    f"CREATE DATABASE IF NOT EXISTS `{DB_NAME}` "
+                    f"CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+                ))
+                conn.commit()
+            temp_engine.dispose()
+            print(f"[OK] MySQL database '{DB_NAME}' schema created/verified")
+        except Exception as e:
+            print(f"[Warning] Could not auto-create MySQL schema: {e}")
+
+    # For Supabase/PostgreSQL and SQLite — tables are created directly
     Base.metadata.create_all(bind=engine)
 
     db: Session = SessionLocal()
     try:
-        # seed the primary admin account
         _seed_admin(
             db,
             name=os.getenv("ADMIN1_NAME", "Super Admin"),
             email=os.getenv("ADMIN1_EMAIL", "admin@nexafian.tech"),
             password=os.getenv("ADMIN1_PASSWORD", "Admin@Nexafian2024"),
         )
-        # seed a secondary admin account
         _seed_admin(
             db,
             name=os.getenv("ADMIN2_NAME", "Admin Two"),
             email=os.getenv("ADMIN2_EMAIL", "admin2@nexafian.tech"),
             password=os.getenv("ADMIN2_PASSWORD", "Admin2@Nexafian2024"),
         )
+        # Seed default feature flags
+        feature_flags = db.query(Setting).filter(Setting.key == "feature_flags").first()
+        if not feature_flags:
+            default_flags = {
+                "idea_generator": True,
+                "roadmap_builder": True,
+                "architecture": True,
+                "docs_generator": True,
+                "viva_prep": True,
+                "ai_chat": True
+            }
+            db.add(Setting(key="feature_flags", value=json.dumps(default_flags)))
+            db.commit()
+            print("[OK] Default feature flags seeded")
     finally:
         db.close()
 
-    print("✅ Database ready:", DATABASE_URL)
+    print("[OK] Database tables loaded successfully.")

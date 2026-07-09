@@ -9,6 +9,7 @@ import aiofiles
 
 from database import get_db, Project, Notification, from_list
 from auth import get_current_user, get_admin_user, serialize_project
+from email_service import send_project_status_email
 
 router = APIRouter()
 
@@ -212,6 +213,42 @@ def review_project(
     db.commit()
     db.refresh(p)
 
+    # send status email
+    try:
+        FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173")
+        if review.action == "accept":
+            send_project_status_email(
+                project=p,
+                to_email=p.client_email,
+                recipient_name=p.client_name,
+                subject=f"🎉 Nexafian Tech — Project Accepted: {p.title}",
+                title="Project Proposal Accepted!",
+                description=(
+                    f"We're pleased to inform you that your project proposal has been accepted! "
+                    f"The total cost has been estimated at INR {p.total_amount:,.2f}. "
+                    f"Please submit the 50% advance payment of INR {p.advance_amount:,.2f} via UPI "
+                    f"within the next {days} days to initiate engineering development."
+                ),
+                action_url=f"{FRONTEND_URL}/dashboard",
+                action_text="View in Dashboard"
+            )
+        else:
+            send_project_status_email(
+                project=p,
+                to_email=p.client_email,
+                recipient_name=p.client_name,
+                subject=f"Nexafian Tech — Project Review Update: {p.title}",
+                title="Project Proposal Not Accepted",
+                description=(
+                    f"Thank you for submitting your proposal. Unfortunately, we cannot accept your project "
+                    f"at this time. Reason: {review.rejection_reason or 'Please see admin notes.'}"
+                ),
+                action_url=f"{FRONTEND_URL}/dashboard",
+                action_text="Go to Dashboard"
+            )
+    except Exception as e:
+        print(f"[Warning] Failed to send review email: {e}")
+
     return {"message": f"Project {review.action}ed", "project": serialize_project(p)}
 
 
@@ -253,6 +290,25 @@ def confirm_advance_payment(
     db.add(notif)
     db.commit()
     db.refresh(p)
+
+    # send advance payment confirmation email
+    try:
+        FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173")
+        send_project_status_email(
+            project=p,
+            to_email=p.client_email,
+            recipient_name=p.client_name,
+            subject=f"✅ Nexafian Tech — Advance Payment Received for {p.title}",
+            title="Advance Payment Confirmed!",
+            description=(
+                f"We have successfully confirmed receipt of your advance payment of INR {p.advance_amount:,.2f}. "
+                f"Engineering and development phases have officially commenced. We look forward to building this for you!"
+            ),
+            action_url=f"{FRONTEND_URL}/dashboard",
+            action_text="Track Progress"
+        )
+    except Exception as e:
+        print(f"[Warning] Failed to send advance payment confirmation email: {e}")
 
     return {"message": "Advance confirmed, project started", "project": serialize_project(p)}
 
@@ -296,6 +352,26 @@ def confirm_final_payment(
     db.commit()
     db.refresh(p)
 
+    # send final payment confirmation email
+    try:
+        FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173")
+        send_project_status_email(
+            project=p,
+            to_email=p.client_email,
+            recipient_name=p.client_name,
+            subject=f"🏆 Nexafian Tech — Project Completed: {p.title}",
+            title="Project Completed successfully!",
+            description=(
+                f"We have confirmed receipt of your final payment of INR {p.final_amount:,.2f}. "
+                f"Your project is now officially complete! All files have been unlocked. "
+                f"Thank you for choosing Nexafian Tech. We hope to work with you again soon!"
+            ),
+            action_url=f"{FRONTEND_URL}/dashboard",
+            action_text="Download Files"
+        )
+    except Exception as e:
+        print(f"[Warning] Failed to send final payment confirmation email: {e}")
+
     return {"message": "Final payment confirmed, project completed", "project": serialize_project(p)}
 
 
@@ -331,6 +407,25 @@ def cancel_project(
     db.add(notif)
     db.commit()
     db.refresh(p)
+
+    # send cancellation email
+    try:
+        FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173")
+        send_project_status_email(
+            project=p,
+            to_email=p.client_email,
+            recipient_name=p.client_name,
+            subject=f"Nexafian Tech — Project Cancelled: {p.title}",
+            title="Project Proposal Cancelled",
+            description=(
+                f"Your project proposal has been cancelled because we did not receive the required advance payment "
+                f"within the {p.advance_deadline_days} days deadline. You are welcome to submit a new proposal when ready."
+            ),
+            action_url=f"{FRONTEND_URL}/dashboard",
+            action_text="Resubmit Proposal"
+        )
+    except Exception as e:
+        print(f"[Warning] Failed to send cancellation email: {e}")
 
     return {"message": "Project cancelled", "project": serialize_project(p)}
 
@@ -389,6 +484,22 @@ def update_status(
         db.add(notif)
         db.commit()
 
+        # send status update email
+        try:
+            FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173")
+            send_project_status_email(
+                project=p,
+                to_email=p.client_email,
+                recipient_name=p.client_name,
+                subject=f"Nexafian Tech — Project Update: {p.title}",
+                title="Project Progress Update",
+                description=msg,
+                action_url=f"{FRONTEND_URL}/dashboard",
+                action_text="View Project"
+            )
+        except Exception as e:
+            print(f"[Warning] Failed to send status update email: {e}")
+
     return serialize_project(p)
 
 
@@ -431,6 +542,26 @@ async def upload_completed(
     )
     db.add(notif)
     db.commit()
+
+    # send delivery notification email
+    try:
+        FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:5173")
+        send_project_status_email(
+            project=p,
+            to_email=p.client_email,
+            recipient_name=p.client_name,
+            subject=f"🎉 Nexafian Tech — Project Delivered: {p.title}",
+            title="Your Project is Ready for Review!",
+            description=(
+                f"We have completed engineering development and successfully uploaded your project files! "
+                f"Please review the files on your project page and make the final payment of INR {p.final_amount:,.2f} "
+                f"to complete the delivery process."
+            ),
+            action_url=f"{FRONTEND_URL}/dashboard",
+            action_text="Review & Download"
+        )
+    except Exception as e:
+        print(f"[Warning] Failed to send delivery notification email: {e}")
 
     return {
         "message": "File uploaded, project marked as delivered",

@@ -5,11 +5,13 @@ import Sidebar from '../components/Sidebar'
 import { formatDate } from '../components/StatusBadge'
 import API from '../api/axios'
 import { Shield, Plus, X, Key, Loader2, AlertTriangle } from 'lucide-react'
+import { useAuth } from '../context/AuthContext'
 
 const labelStyle = { display:'block', fontSize:'13px', fontWeight:500, color:'#94a3b8', marginBottom:'6px' }
 const gridTwo = { display:'grid', gridTemplateColumns:'1fr 1fr', gap:'14px' }
 
 export default function AdminManagePage() {
+  const { user } = useAuth()
   const [admins, setAdmins] = useState([])
   const [loading, setLoading] = useState(true)
   const [showForm, setShowForm] = useState(false)
@@ -18,11 +20,37 @@ export default function AdminManagePage() {
   const [resetId, setResetId] = useState(null)
   const [resetPw, setResetPw] = useState('')
 
+  const [features, setFeatures] = useState({
+    idea_generator: true,
+    roadmap_builder: true,
+    architecture: true,
+    docs_generator: true,
+    viva_prep: true,
+    ai_chat: true
+  })
+
   const load = () => {
     setLoading(true)
     API.get('/api/admin/admins').then(r => setAdmins(r.data)).finally(() => setLoading(false))
   }
-  useEffect(() => { load() }, [])
+
+  useEffect(() => { 
+    load() 
+    API.get('/api/ai/features').then(r => setFeatures(r.data)).catch(() => {})
+  }, [])
+
+  const toggleFeature = async (key) => {
+    const updatedFeatures = { ...features, [key]: !features[key] }
+    setFeatures(updatedFeatures)
+    try {
+      await API.put('/api/admin/features', { features: updatedFeatures })
+      toast.success(`${key.replace('_', ' ')} status updated!`)
+    } catch (err) {
+      toast.error('Failed to update feature flags')
+      // Revert state
+      setFeatures(features)
+    }
+  }
 
   const createAdmin = async (e) => {
     e.preventDefault()
@@ -120,6 +148,72 @@ export default function AdminManagePage() {
               </motion.div>
             )}
           </AnimatePresence>
+
+           {/* Peak Load Feature Board (Super Admin Only) */}
+          {user?.email === 'admin@nexafian.tech' && (
+            <div style={{ background:'rgba(99,102,241,0.03)', border:'1px solid rgba(99,102,241,0.15)', borderRadius:'16px', padding:'24px', marginBottom:'24px' }}>
+              <div style={{ display:'flex', alignItems:'center', gap:'10px', marginBottom:'8px' }}>
+                <Shield size={18} style={{ color:'#818cf8' }} />
+                <h2 style={{ color:'#f1f5f9', fontSize:'16px', fontWeight:700, margin:0 }}>Peak Load Feature Board</h2>
+                <span style={{ fontSize:'10px', color:'#f59e0b', background:'rgba(245,158,11,0.1)', border:'1px solid rgba(245,158,11,0.2)', padding:'2px 8px', borderRadius:'999px', fontWeight:600 }}>
+                  Super Admin
+                </span>
+              </div>
+              <p style={{ color:'#64748b', fontSize:'13px', margin:'0 0 20px 0', lineHeight:1.4 }}>
+                Temporarily turn off heavy-load AI tools during high seasonal traffic spikes. Disabled features will disappear from sidebars and show lock screen overlays immediately.
+              </p>
+              
+              <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fill, minmax(260px, 1fr))', gap:'14px' }}>
+                {Object.keys(features).map(key => {
+                  const toolDetails = {
+                    idea_generator: { name: 'Idea Generator', desc: 'AI Project ideas generator' },
+                    roadmap_builder: { name: 'Roadmap Builder', desc: 'Development blueprint planner' },
+                    architecture: { name: 'Architecture Gen', desc: 'Sleek system layer designer' },
+                    docs_generator: { name: 'Docs Generator', desc: 'Academic synopsis, PPT & reports' },
+                    viva_prep: { name: 'Viva Prep', desc: 'Interactive interview questions' },
+                    ai_chat: { name: 'AI Tutor Chat', desc: 'Context-aware student assistant' }
+                  }[key] || { name: key, desc: 'AI Tool' }
+                  
+                  return (
+                    <div key={key} style={{ background:'rgba(255,255,255,0.02)', border:'1px solid rgba(255,255,255,0.06)', borderRadius:'12px', padding:'14px 16px', display:'flex', alignItems:'center', justifyContent:'space-between', gap:'12px', transition:'all 0.2s' }}>
+                      <div style={{ minWidth: 0 }}>
+                        <p style={{ color:'#f1f5f9', fontSize:'13px', fontWeight:600, margin:0, truncate:true }}>{toolDetails.name}</p>
+                        <p style={{ color:'#475569', fontSize:'10px', margin:'2px 0 0 0' }}>{toolDetails.desc}</p>
+                      </div>
+                      
+                      {/* Slider switch toggle */}
+                      <label style={{ position:'relative', display:'inline-block', width:'42px', height:'22px', flexShrink:0, cursor:'pointer' }}>
+                        <input 
+                          type="checkbox" 
+                          checked={features[key]} 
+                          onChange={() => toggleFeature(key)}
+                          style={{ opacity:0, width:0, height:0 }} 
+                        />
+                        <span style={{
+                          position:'absolute',
+                          top:0, left:0, right:0, bottom:0,
+                          borderRadius:'22px',
+                          background: features[key] ? 'linear-gradient(135deg, #6366f1, #8b5cf6)' : '#334155',
+                          transition:'0.3s'
+                        }}>
+                          <span style={{
+                            position:'absolute',
+                            height:'16px', width:'16px',
+                            left:'3px', bottom:'3px',
+                            borderRadius:'50%',
+                            background:'#ffffff',
+                            transform: features[key] ? 'translateX(20px)' : 'translateX(0px)',
+                            transition:'0.3s',
+                            boxShadow:'0 1px 3px rgba(0,0,0,0.3)'
+                          }} />
+                        </span>
+                      </label>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Admins list */}
           <div style={{ background:'rgba(255,255,255,0.02)', border:'1px solid rgba(255,255,255,0.07)', borderRadius:'16px', overflow:'hidden', marginBottom:'20px' }}>

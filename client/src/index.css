@@ -82,6 +82,10 @@ body {
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
+  display: inline-block;
+  padding: 0.12em 0.05em;
+  margin: -0.12em -0.05em;
+  vertical-align: bottom;
 }
 
 .gradient-text-2 {
@@ -89,6 +93,10 @@ body {
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
+  display: inline-block;
+  padding: 0.12em 0.05em;
+  margin: -0.12em -0.05em;
+  vertical-align: bottom;
 }
 
 /* Glow effects */

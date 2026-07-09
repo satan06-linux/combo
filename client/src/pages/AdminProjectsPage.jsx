@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import toast from 'react-hot-toast'
 import Sidebar from '../components/Sidebar'
@@ -6,7 +6,7 @@ import { StatusBadge, formatDate, formatAmount } from '../components/StatusBadge
 import API from '../api/axios'
 import {
   CheckCircle2, XCircle, Edit3, AlertTriangle, IndianRupee,
-  Clock, User, Tag, Calendar, X, Banknote,
+  Clock, User, Tag, Calendar, X, Banknote, Upload, Loader2,
 } from 'lucide-react'
 
 // all the statuses we can filter by
@@ -332,7 +332,10 @@ export default function AdminProjectsPage() {
   const [filter, setFilter] = useState('all')
   const [reviewProject, setReviewProject] = useState(null)
   const [editProject, setEditProject] = useState(null)
+  const [detailProject, setDetailProject] = useState(null)
   const [confirmingId, setConfirmingId] = useState(null)
+  const [uploadingId, setUploadingId] = useState(null)
+  const uploadRef = useRef()
 
   const load = () => {
     setLoading(true)
@@ -390,12 +393,146 @@ export default function AdminProjectsPage() {
     p.status === 'accepted' && !p.advance_paid && p.advance_deadline &&
     new Date(p.advance_deadline) < new Date()
 
+  const uploadCompleted = async (projectId, file) => {
+    if (!file) return
+    setUploadingId(projectId)
+    const fd = new FormData()
+    fd.append('file', file)
+    try {
+      await API.post(`/api/projects/${projectId}/upload-completed`, fd, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      })
+      toast.success('File uploaded! Project marked as delivered.')
+      load()
+    } catch (e) {
+      toast.error(e.response?.data?.detail || 'Upload failed')
+    } finally {
+      setUploadingId(null)
+    }
+  }
+
   return (
     <div className="flex min-h-screen bg-dark-900">
       <Sidebar />
+      {/* hidden file input for completed file upload */}
+      <input
+        ref={uploadRef}
+        type="file"
+        style={{ display: 'none' }}
+        onChange={e => {
+          const file = e.target.files[0]
+          if (file && uploadingId !== null) uploadCompleted(uploadingId, file)
+          e.target.value = ''
+        }}
+      />
+
+      {/* ── Modals ── */}
       <AnimatePresence>
         {reviewProject && <ReviewModal project={reviewProject} onClose={() => setReviewProject(null)} onRefresh={load} />}
         {editProject && <StatusModal project={editProject} onClose={() => setEditProject(null)} onRefresh={load} />}
+        {detailProject && (
+          <div
+            className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+            onClick={e => e.target === e.currentTarget && setDetailProject(null)}
+          >
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="glass rounded-2xl border border-white/10 w-full max-w-2xl max-h-[88vh] overflow-y-auto shadow-2xl"
+              style={{ background: '#0d1026' }}
+            >
+              <div className="p-6">
+                {/* Header */}
+                <div className="flex items-start justify-between mb-5 gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap mb-1">
+                      <h2 className="font-display font-bold text-xl text-slate-100 truncate">{detailProject.title}</h2>
+                      <StatusBadge status={detailProject.status} />
+                    </div>
+                    <p className="text-slate-500 text-xs">{detailProject.category} · Submitted {formatDate(detailProject.created_at)}{detailProject.reviewed_by && ` · Reviewed by ${detailProject.reviewed_by}`}</p>
+                  </div>
+                  <button onClick={() => setDetailProject(null)} className="text-slate-500 hover:text-slate-300 p-1 flex-shrink-0"><X size={18} /></button>
+                </div>
+
+                {/* Client */}
+                <div className="rounded-xl border border-indigo-500/20 bg-indigo-500/5 p-4 mb-4">
+                  <p className="text-xs font-bold text-indigo-400 uppercase tracking-wide mb-2">Client</p>
+                  <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-slate-300">
+                    <span><span className="text-slate-500">Name: </span>{detailProject.client_name}</span>
+                    <span><span className="text-slate-500">Email: </span>{detailProject.client_email}</span>
+                    {detailProject.client_phone && <span><span className="text-slate-500">Phone: </span>{detailProject.client_phone}</span>}
+                  </div>
+                </div>
+
+                {/* Description */}
+                <div className="mb-4">
+                  <p className="text-xs font-bold text-slate-500 uppercase tracking-wide mb-2">Description</p>
+                  <p className="text-sm text-slate-300 leading-relaxed bg-white/[0.03] border border-white/5 rounded-xl p-4 whitespace-pre-line">{detailProject.description}</p>
+                </div>
+
+                {/* Requirements */}
+                {detailProject.requirements && (
+                  <div className="mb-4">
+                    <p className="text-xs font-bold text-slate-500 uppercase tracking-wide mb-2">Requirements</p>
+                    <p className="text-sm text-slate-300 leading-relaxed bg-white/[0.03] border border-white/5 rounded-xl p-4 whitespace-pre-line">{detailProject.requirements}</p>
+                  </div>
+                )}
+
+                {/* Meta */}
+                <div className="grid grid-cols-2 gap-3 mb-4">
+                  {[
+                    { label: 'Budget', value: `${formatAmount(detailProject.budget_min)} – ${formatAmount(detailProject.budget_max)}` },
+                    { label: 'Client Deadline', value: formatDate(detailProject.deadline) || '—' },
+                    { label: 'Tech Stack', value: (detailProject.tech_stack || []).join(', ') || '—' },
+                    { label: 'Submitted', value: formatDate(detailProject.created_at) },
+                  ].map(({ label, value }) => (
+                    <div key={label} className="bg-white/[0.02] border border-white/5 rounded-xl p-3">
+                      <p className="text-xs text-slate-500 font-semibold mb-1">{label}</p>
+                      <p className="text-sm text-slate-200 font-medium">{value}</p>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Payment */}
+                {detailProject.total_amount && (
+                  <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4 mb-4">
+                    <p className="text-xs font-bold text-emerald-400 uppercase tracking-wide mb-2">Payment</p>
+                    <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
+                      <span className="text-slate-300">Total: <strong className="text-slate-100">{formatAmount(detailProject.total_amount)}</strong></span>
+                      <span className={detailProject.advance_paid ? 'text-emerald-400' : 'text-amber-400'}>
+                        Advance: <strong>{formatAmount(detailProject.advance_amount)}</strong> · {detailProject.advance_paid ? '✓ Paid' : 'Pending'}
+                      </span>
+                      <span className={detailProject.final_paid ? 'text-emerald-400' : 'text-slate-500'}>
+                        Final: <strong>{formatAmount(detailProject.final_amount || detailProject.advance_amount)}</strong> · {detailProject.final_paid ? '✓ Paid' : 'Pending'}
+                      </span>
+                    </div>
+                    {detailProject.payment_notes && <p className="text-xs text-slate-500 mt-2">{detailProject.payment_notes}</p>}
+                  </div>
+                )}
+
+                {/* Admin notes */}
+                {detailProject.admin_notes && (
+                  <div className="rounded-xl border border-indigo-500/15 bg-indigo-500/5 p-4">
+                    <p className="text-xs font-bold text-indigo-400 uppercase tracking-wide mb-1">Note to Client</p>
+                    <p className="text-sm text-slate-300">{detailProject.admin_notes}</p>
+                  </div>
+                )}
+
+                {/* Action buttons */}
+                <div className="flex gap-3 mt-5 flex-wrap">
+                  {detailProject.status === 'pending' && (
+                    <button onClick={() => { setReviewProject(detailProject); setDetailProject(null) }} className="btn-primary text-sm px-5 py-2.5">
+                      <span className="relative z-10">Review Project</span>
+                    </button>
+                  )}
+                  <button onClick={() => { setEditProject(detailProject); setDetailProject(null) }} className="btn-secondary text-sm px-5 py-2.5">Update</button>
+                  <button onClick={() => setDetailProject(null)} className="text-slate-500 text-sm px-5 py-2.5 rounded-xl border border-white/10 hover:border-white/20 transition-all">Close</button>
+                </div>
+              </div>
+            </motion.div>
+          </div>
+        )}
       </AnimatePresence>
 
       <main className="flex-1 p-6 lg:p-10 overflow-y-auto">
@@ -466,7 +603,12 @@ export default function AdminProjectsPage() {
                       <div className="flex-1 min-w-0">
                         {/* Title + status */}
                         <div className="flex items-center gap-3 flex-wrap mb-2">
-                          <h3 className="font-semibold text-slate-100">{p.title}</h3>
+                          <h3
+                            className="font-semibold text-slate-100 cursor-pointer hover:text-indigo-300 transition-colors"
+                            onClick={() => setDetailProject(p)}
+                          >
+                            {p.title}
+                          </h3>
                           <StatusBadge status={p.status} />
                         </div>
 
@@ -578,6 +720,20 @@ export default function AdminProjectsPage() {
                           >
                             <XCircle size={12} />
                             Cancel Project
+                          </button>
+                        )}
+
+                        {/* Upload completed file — for in_progress projects */}
+                        {p.status === 'in_progress' && p.advance_paid && (
+                          <button
+                            onClick={() => { setUploadingId(p.id); setTimeout(() => uploadRef.current?.click(), 50) }}
+                            disabled={uploadingId === p.id}
+                            className="flex items-center gap-1.5 text-xs px-4 py-2 rounded-xl bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 hover:bg-indigo-500/25 transition-all whitespace-nowrap disabled:opacity-50"
+                          >
+                            {uploadingId === p.id
+                              ? <><Loader2 size={12} className="animate-spin" />Uploading…</>
+                              : <><Upload size={12} />Upload Delivery</>
+                            }
                           </button>
                         )}
 

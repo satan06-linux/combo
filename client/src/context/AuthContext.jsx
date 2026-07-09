@@ -59,9 +59,17 @@ export function AuthProvider({ children }) {
   // helper functions used throughout the app
   const isAdmin = () => user?.role === 'admin'
   const isAuthenticated = () => !!user
+  const isSuperAdmin = () => user?.email === 'admin@nexafian.tech'
+
+  // call this after any profile update to sync localStorage + context
+  const updateUser = (updatedUser) => {
+    const merged = { ...user, ...updatedUser }
+    localStorage.setItem('nexafian_user', JSON.stringify(merged))
+    setUser(merged)
+  }
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, isAdmin, isAuthenticated }}>
+    <AuthContext.Provider value={{ user, loading, login, register, logout, isAdmin, isAuthenticated, isSuperAdmin, updateUser }}>
       {children}
     </AuthContext.Provider>
   )

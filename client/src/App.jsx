@@ -18,6 +18,16 @@ import AdminUsersPage from './pages/AdminUsersPage'
 import AdminManagePage from './pages/AdminManagePage'
 import NotFoundPage from './pages/NotFoundPage'
 
+// AI Tools (free, no auth required)
+import RoadmapBuilderPage from './pages/tools/RoadmapBuilderPage'
+import ArchitecturePage from './pages/tools/ArchitecturePage'
+import DocsGeneratorPage from './pages/tools/DocsGeneratorPage'
+import VivaPrepPage from './pages/tools/VivaPrepPage'
+import AIChatPage from './pages/tools/AIChatPage'
+import MessagesPage from './pages/MessagesPage'
+import AdminMessagesPage from './pages/AdminMessagesPage'
+import ProfilePage from './pages/ProfilePage'
+
 // Wrapper component to protect routes that need authentication
 function ProtectedRoute({ children, adminOnly = false }) {
   const { isAuthenticated, isAdmin } = useAuth()
@@ -51,14 +61,24 @@ function AppRoutes() {
       <Route path="/login" element={<PublicRoute><LoginPage /></PublicRoute>} />
       <Route path="/register" element={<PublicRoute><RegisterPage /></PublicRoute>} />
 
+      {/* Free AI Tools - no auth required */}
+      <Route path="/tools/roadmap-builder" element={<RoadmapBuilderPage />} />
+      <Route path="/tools/architecture"    element={<ArchitecturePage />} />
+      <Route path="/tools/docs-generator"  element={<DocsGeneratorPage />} />
+      <Route path="/tools/viva-prep"       element={<VivaPrepPage />} />
+      <Route path="/tools/ai-chat"         element={<AIChatPage />} />
+
       {/* Client routes - need to be logged in */}
-      <Route path="/dashboard" element={<ProtectedRoute><ClientDashboard /></ProtectedRoute>} />
+      <Route path="/dashboard"      element={<ProtectedRoute><ClientDashboard /></ProtectedRoute>} />
+      <Route path="/messages"       element={<ProtectedRoute><MessagesPage /></ProtectedRoute>} />
+      <Route path="/profile"        element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
       <Route path="/submit-project" element={<ProtectedRoute><SubmitProjectPage /></ProtectedRoute>} />
-      <Route path="/project/:id" element={<ProtectedRoute><ProjectDetailPage /></ProtectedRoute>} />
+      <Route path="/project/:id"    element={<ProtectedRoute><ProjectDetailPage /></ProtectedRoute>} />
 
       {/* Admin only routes */}
       <Route path="/admin" element={<ProtectedRoute adminOnly><AdminDashboard /></ProtectedRoute>} />
       <Route path="/admin/projects" element={<ProtectedRoute adminOnly><AdminProjectsPage /></ProtectedRoute>} />
+      <Route path="/admin/messages" element={<ProtectedRoute adminOnly><AdminMessagesPage /></ProtectedRoute>} />
       <Route path="/admin/users" element={<ProtectedRoute adminOnly><AdminUsersPage /></ProtectedRoute>} />
       <Route path="/admin/manage" element={<ProtectedRoute adminOnly><AdminManagePage /></ProtectedRoute>} />
 
@@ -67,6 +87,9 @@ function AppRoutes() {
     </Routes>
   )
 }
+
+import WhatsAppButton from './components/WhatsAppButton'
+import { AnimatePresence } from 'framer-motion'
 
 export default function App() {
   return (
@@ -90,6 +113,7 @@ export default function App() {
           }}
         />
         <AppRoutes />
+        <WhatsAppButton />
       </BrowserRouter>
     </AuthProvider>
   )

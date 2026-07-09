@@ -5,9 +5,10 @@ from typing import Optional
 import datetime
 import os
 
-from database import get_db, User, Project, Notification
+from database import get_db, User, Project, Notification, Setting
 from auth import get_admin_user, serialize_user, serialize_project
 from pydantic import BaseModel
+import json
 
 router = APIRouter()
 
@@ -95,7 +96,6 @@ def get_all_projects(
         q = q.filter(Project.status == status)
 
     if overdue:
-        # filter to projects where advance deadline has passed
         q = q.filter(
             Project.status == "accepted",
             Project.advance_paid == False,
@@ -113,6 +113,19 @@ def get_all_projects(
     }
 
 
+@router.get("/projects/{project_id}")
+def get_project_detail(
+    project_id: int,
+    admin=Depends(get_admin_user),
+    db: Session = Depends(get_db),
+):
+    """Get full detail of a single project (admin view)"""
+    p = db.query(Project).filter(Project.id == project_id).first()
+    if not p:
+        raise HTTPException(404, "Project not found")
+    return serialize_project(p)
+
+
 # ─── Users ────────────────────────────────────────────────────────────────────
 
 @router.get("/users")
@@ -122,11 +135,19 @@ def get_all_users(
     admin=Depends(get_admin_user),
     db: Session = Depends(get_db)
 ):
-    """List all client accounts with pagination"""
+    """List all client accounts with project count per user"""
     q = db.query(User).filter(User.role == "client")
     total = q.count()
     users = q.order_by(User.created_at.desc()).offset((page - 1) * limit).limit(limit).all()
-    return {"users": [serialize_user(u) for u in users], "total": total}
+
+    result = []
+    for u in users:
+        user_dict = serialize_user(u)
+        # attach project count for the users table
+        user_dict["project_count"] = db.query(Project).filter(Project.client_id == u.id).count()
+        result.append(user_dict)
+
+    return {"users": result, "total": total}
 
 
 @router.put("/users/{user_id}/toggle-active")
@@ -293,3 +314,42 @@ def mark_payment(
     db.commit()
 
     return serialize_project(p)
+
+
+# ─── Feature Flags ────────────────────────────────────────────────────────────
+
+class FeatureFlagsUpdate(BaseModel):
+    features: dict
+
+@router.put("/features")
+def update_features(
+    data: FeatureFlagsUpdate,
+    admin=Depends(get_admin_user),
+    db: Session = Depends(get_db)
+):
+    """Update system feature flags (Super Admin only)"""
+    if admin.email != "admin@nexafian.tech":
+        raise HTTPException(status_code=403, detail="Super Admin access required")
+    
+    # Save the feature flags JSON block
+    setting = db.query(Setting).filter(Setting.key == "feature_flags").first()
+    if not setting:
+        setting = Setting(key="feature_flags", value=json.dumps(data.features))
+        db.add(setting)
+    else:
+        setting.value = json.dumps(data.features)
+    
+    db.commit()
+
+    # Instantly update/synchronize the in-memory cache in ai_tools
+    try:
+        from routers.ai_tools import FEATURE_CACHE
+        import time
+        FEATURE_CACHE["data"] = data.features
+        FEATURE_CACHE["last_fetched"] = time.time()
+        print("[OK] In-memory feature cache refreshed dynamically")
+    except Exception as e:
+        print(f"[Warning] Failed to update feature flags cache: {e}")
+    
+    return {"message": "Feature flags updated successfully", "features": data.features}
+

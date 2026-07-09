@@ -15,19 +15,18 @@ export function StatusBadge({ status }) {
 }
 
 export const CATEGORIES = [
-  'Full-Stack Development',
-  'MERN Stack Projects',
-  'Backend Development',
-  'Machine Learning Projects',
-  'AI Projects',
+  'Landing Page',
+  'Business Website',
+  'Startup MVP',
+  'AI Tool or Chatbot',
   'Python Automation',
-  'Cybersecurity Tools',
-  'Web Applications',
-  'Mobile Apps',
-  'API Development',
-  'College/Academic Projects',
-  'Bug Fixing & Debugging',
-  'Custom Software Solutions',
+  'Student Project',
+  'Cyber Audit Report',
+  'Bug Fixing or Rescue Work',
+  'API or Backend',
+  'Dashboard or Portal',
+  'Monthly Maintenance',
+  'Other Custom Software',
 ]
 
 export function formatDate(iso) {
